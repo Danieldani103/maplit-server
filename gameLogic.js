@@ -76,7 +76,7 @@ async function handleLogin(ws, data) {
 function handleCreateChar(ws, data) {
   console.log('handleCreateChar called, session=', ws.session ? ws.session.username : null, 'data=', data);
   if (!ws.session || !ws.session.username) {
-    ws.send(JSON.stringify({ type: 'error', message: 'No autenticado' }));
+    ws.send(JSON.stringify({ type: 'createCharError', message: 'No autenticado' }));
     return;
   }
   const { slot, name, appearance } = data;
@@ -86,7 +86,7 @@ function handleCreateChar(ws, data) {
   }
   const user = getUser(ws.session.username);
   if (!user) {
-    ws.send(JSON.stringify({ type: 'error', message: 'Usuario no encontrado' }));
+    ws.send(JSON.stringify({ type: 'createCharError', message: 'Usuario no encontrado' }));
     return;
   }
   user.chars = user.chars || [];

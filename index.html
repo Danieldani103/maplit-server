@@ -676,6 +676,7 @@
   let myNetId = null;
   let netPlayers = {};
   let netConnected = false;
+  let serverAuthUser = null; // username authenticated on server for this websocket
 
   // Change this URL if your server location differs
   const SERVER_URL = 'wss://maplit-server.onrender.com';
@@ -698,6 +699,7 @@
 
     socket.addEventListener('close', ()=>{
       netConnected = false;
+      serverAuthUser = null;
       pushChatMessage && pushChatMessage('Desconectado del servidor.', '#fecaca');
     });
   }
@@ -714,7 +716,9 @@
       const { username, chars } = data;
       accounts.users[username] = accounts.users[username] || {};
       accounts.users[username].chars = chars || [];
-      accounts.session = { user: username, charIndex: null };
+        accounts.session = { user: username, charIndex: null };
+        // mark that the server has authenticated this websocket for `username`
+        serverAuthUser = username;
       authMsg.textContent = '';
       showScene('select');
       buildSelectFromNet(username, chars || []);
@@ -844,6 +848,12 @@
 
   function enterCharacterOnline(slot){
     if (!netConnected){ pushChatMessage && pushChatMessage('Sin conexión al servidor', '#fecaca'); return; }
+    const s = sessionUser();
+    if (!serverAuthUser || !s || serverAuthUser !== s.name){
+      pushChatMessage && pushChatMessage('No autenticado en servidor. Por favor inicia sesión online.', '#fecaca');
+      goToLogin();
+      return;
+    }
     sendNet({ type: 'selectChar', slot });
   }
 
@@ -4605,7 +4615,12 @@ maps.push(
     nm = limitGraphemes(nm, 32); // grapheme-safe, allows acentos, ñ, emojis
     // If online, request server to create character
     if (netConnected){
-      const s = sessionUser(); if (!s){ goToLogin(); return; }
+      const s = sessionUser();
+      if (!s || serverAuthUser !== s.name){
+        document.getElementById('createMsg').textContent = 'No autenticado en servidor';
+        goToLogin();
+        return;
+      }
       const appearance = { hair: hairColor.value, outfit: outfitColor.value, skin: skinTone.value, eye: eyeColor.value, style: hairStyle.value, gender: (document.getElementById('gender')?.value || 'male') };
       document.getElementById('createMsg').textContent = 'Creando personaje...';
       console.log('sendNet createChar', { slot: pendingSlot, name: nm, appearance });
