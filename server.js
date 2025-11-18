@@ -1,78 +1,52 @@
-// server.js
+// server.js (entry) - uses gameLogic and accounts
 const http = require('http');
 const WebSocket = require('ws');
+const { loadAccounts } = require('./accounts');
+const { createWorld, handleMessage, getWorldSnapshot } = require('./gameLogic');
 
 const PORT = process.env.PORT || 3000;
 
-// Estado simple del mundo
-const world = {
-  players: {},  // { id: { id, x, y, name } }
-  nextId: 1
-};
+loadAccounts();
+
+const world = createWorld();
 
 const server = http.createServer((req, res) => {
   res.writeHead(200);
-  res.end('Maplit server is running');
+  res.end('Maplit server online');
 });
 
 const wss = new WebSocket.Server({ server });
 
 wss.on('connection', ws => {
-  const id = world.nextId++;
-  // Jugador nuevo con posición inicial
-  world.players[id] = {
-    id,
-    x: 100,
-    y: 100,
-    name: 'Player' + id
-  };
-  ws.playerId = id;
-  
-  console.log('Jugador conectado:', id);
+  console.log('Nueva conexión');
 
-  // Enviar estado inicial solo a ese jugador
-  ws.send(JSON.stringify({
-    type: 'init',
-    id,
-    players: world.players
-  }));
-
-  ws.on('message', msg => {
+  ws.on('message', async msg => {
     let data;
     try { data = JSON.parse(msg); } catch { return; }
+    handleMessage(world, ws, data);
 
-    const p = world.players[ws.playerId];
-    if (!p) return;
-
-    if (data.type === 'move') {
-      // Movimiento muy simple (sin colisión)
-      const speed = 3;
-      p.x += (data.dx || 0) * speed;
-      p.y += (data.dy || 0) * speed;
-    }
-    if (data.type === 'setName' && typeof data.name === 'string') {
-      p.name = data.name.slice(0, 16);
+    // If gameLogic attached a temporary chat in ws._lastChat, broadcast it
+    if (ws._lastChat) {
+      const payload = JSON.stringify(ws._lastChat);
+      wss.clients.forEach(c => { if (c.readyState === WebSocket.OPEN) c.send(payload); });
+      delete ws._lastChat;
     }
   });
 
   ws.on('close', () => {
-    console.log('Jugador desconectado:', ws.playerId);
-    delete world.players[ws.playerId];
+    console.log('Conexión cerrada');
+    if (ws.playerId != null) {
+      // TODO: guardar personaje final si hace falta (saveUser from accounts)
+      delete world.players[ws.playerId];
+    }
   });
 });
 
-// Enviar snapshot global a todos cada 100ms
+// Broadcast cada 100 ms
 setInterval(() => {
-  const snapshot = {
-    type: 'state',
-    players: world.players
-  };
-  const payload = JSON.stringify(snapshot);
-  wss.clients.forEach(client => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-    }
-  });
+  const snapshot = getWorldSnapshot(world);
+  const payload = JSON.stringify({ type: 'worldState', state: snapshot });
+  wss.clients.forEach(c => { if (c.readyState === WebSocket.OPEN) c.send(payload); });
 }, 100);
 
 server.listen(PORT, () => {

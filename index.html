@@ -671,6 +671,179 @@
       return Math.floor(this.blink) % 40 < 2;
     }
   }
+  // ================= ONLINE / NETWORK =================
+  let socket = null;
+  let myNetId = null;
+  let netPlayers = {};
+  let netConnected = false;
+
+  // Change this URL if your server location differs
+  const SERVER_URL = 'wss://maplit-server.onrender.com';
+
+  function connectToServer(){
+    try {
+      socket = new WebSocket(SERVER_URL);
+    } catch(e) { console.warn('WebSocket init failed', e); return; }
+
+    socket.addEventListener('open', ()=>{
+      netConnected = true;
+      pushChatMessage && pushChatMessage('Conectado al servidor online.', '#bbf7d0');
+    });
+
+    socket.addEventListener('message', ev=>{
+      let data;
+      try { data = JSON.parse(ev.data); } catch { return; }
+      handleNetMessage(data);
+    });
+
+    socket.addEventListener('close', ()=>{
+      netConnected = false;
+      pushChatMessage && pushChatMessage('Desconectado del servidor.', '#fecaca');
+    });
+  }
+
+  function sendNet(msg){
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    try { socket.send(JSON.stringify(msg)); } catch(e) { console.warn('sendNet failed', e); }
+  }
+
+  function handleNetMessage(data){
+    if (!data || !data.type) return;
+    // Authentication
+    if (data.type === 'loginOk'){
+      const { username, chars } = data;
+      accounts.users[username] = accounts.users[username] || {};
+      accounts.users[username].chars = chars || [];
+      accounts.session = { user: username, charIndex: null };
+      authMsg.textContent = '';
+      showScene('select');
+      buildSelectFromNet(username, chars || []);
+      updateSessionUI();
+      return;
+    }
+    if (data.type === 'loginError'){
+      authMsg.textContent = data.message || 'Error de login';
+      return;
+    }
+    if (data.type === 'signupOk'){
+      signupMsg.textContent = 'Cuenta creada, ahora puedes iniciar sesión';
+      return;
+    }
+    if (data.type === 'signupError'){
+      signupMsg.textContent = data.message || 'Error en signup';
+      return;
+    }
+    if (data.type === 'createCharOk'){
+      const s = sessionUser();
+      if (s){
+        const user = accounts.users[s.user];
+        user.chars = user.chars || [];
+        user.chars[data.slot] = data.char;
+        buildSelectFromNet(s.user, user.chars);
+      }
+      return;
+    }
+    if (data.type === 'createCharError'){
+      document.getElementById('createMsg').textContent = data.message || 'Error al crear PJ';
+      return;
+    }
+    if (data.type === 'enterGame'){
+      myNetId = data.playerId;
+      applyEnterGameState(data.state, data.map);
+      showHUD(true);
+      showScene();
+      return;
+    }
+    if (data.type === 'worldState'){
+      applyWorldStateFromNet(data.state);
+      return;
+    }
+    if (data.type === 'chat'){
+      pushChatMessage && pushChatMessage((data.from?data.from+': ':'') + (data.text||''));
+      return;
+    }
+    // other server messages (levelUp, loot, msg, etc.) can be handled here
+  }
+
+  function buildSelectFromNet(username, chars){
+    const user = { chars: chars || [] };
+    const slots = 3;
+    const html = [];
+    for (let i=0;i<slots;i++){
+      const ch = user.chars[i];
+      if (ch){
+        html.push(`<div class="bg-black/40 border border-white/10 rounded p-3 flex flex-col">
+          <div class="font-semibold">${escapeHtml(ch.name)} (Lv ${ch.level} ${escapeHtml(ch.job)})</div>
+          <div class="text-xs opacity-70 mb-2">Mesos: ${ch.mesos||0}</div>
+          <div class="flex gap-2 mt-auto">
+            <button data-enter="${i}" class="flex-1 px-3 py-2 rounded bg-emerald-600/80 hover:bg-emerald-600">Entrar</button>
+            <button data-del="${i}" class="px-3 py-2 rounded bg-rose-700/70 hover:bg-rose-700">Borrar</button>
+          </div>
+        </div>`);
+      } else {
+        html.push(`<div class="bg-black/30 border border-dashed border-white/20 rounded p-3 flex items-center justify-center">
+          <button data-new="${i}" class="px-3 py-2 rounded bg-indigo-600/80 hover:bg-indigo-600">Crear nuevo</button>
+        </div>`);
+      }
+    }
+    selectGrid.innerHTML = html.join('');
+    selectGrid.querySelectorAll('[data-enter]').forEach(b=> b.addEventListener('click', ()=> enterCharacterOnline(parseInt(b.dataset.enter,10))));
+    selectGrid.querySelectorAll('[data-del]').forEach(b=> b.addEventListener('click', ()=> deleteCharacter(parseInt(b.dataset.del,10))));
+    selectGrid.querySelectorAll('[data-new]').forEach(b=> b.addEventListener('click', ()=> { pendingSlot = parseInt(b.dataset.new,10); goToCreate(); }));
+  }
+
+  function applyEnterGameState(state, mapIndex){
+    // copy server state into local player
+    player.name = state.name || player.name;
+    player.job = state.job || player.job;
+    player.appearance = state.appearance || player.appearance;
+    player.level = state.level || player.level;
+    player.xp = state.xp || player.xp;
+    player.expTo = state.expTo || player.expTo;
+    player.mesos = state.mesos || player.mesos;
+    player.baseAtk = state.baseAtk || player.baseAtk;
+    player.atk = state.atk || player.atk;
+    player.stats = state.stats || player.stats;
+    player.inventory = state.inventory || player.inventory;
+    player.equipment = state.equipment || player.equipment;
+    player.quests = state.quests || player.quests;
+    player.cosmetics = state.cosmetics || player.cosmetics;
+    player.cashPoints = state.cashPoints || player.cashPoints;
+    player.house = state.house || player.house;
+    player.skills = state.skills || player.skills;
+    player.skillPoints = state.skillPoints || player.skillPoints;
+    player.discoveredMaps = state.discoveredMaps || player.discoveredMaps;
+    player.hpMax = state.hpMax || player.hpMax;
+    player.mpMax = state.mpMax || player.mpMax;
+    player.hp = state.hp ?? player.hpMax;
+    player.mp = state.mp ?? player.mpMax;
+    for (let i=0;i<HOTBAR_SIZE;i++) hotbar[i] = (state.hotbar && state.hotbar[i])? state.hotbar[i] : null;
+    currentMap = (mapIndex != null) ? mapIndex : currentMap;
+    initMap(currentMap);
+    player.x = state.pos?.x ?? ensureMap(currentMap).spawn.x;
+    player.y = state.pos?.y ?? ensureMap(currentMap).spawn.y;
+    tutorial.active = ensureMap(currentMap).tutorial && !state.tutorialDone;
+    computeStats();
+    ui.name.textContent = player.name;
+    ui.job.textContent = player.job;
+    ui.lvl.textContent = player.level;
+    ui.mesos.textContent = player.mesos;
+    ui.atk.textContent = player.atk;
+    updateInvUI(); updateEquipSlotsUI(); buildHotbarUI(); buildStatsUI();
+    gameActive = true; paused = false;
+  }
+
+  function applyWorldStateFromNet(state){
+    netPlayers = {};
+    if (!state || !Array.isArray(state.players)) return;
+    for (const p of state.players) netPlayers[p.id] = p;
+  }
+
+  function enterCharacterOnline(slot){
+    if (!netConnected){ pushChatMessage && pushChatMessage('Sin conexión al servidor', '#fecaca'); return; }
+    sendNet({ type: 'selectChar', slot });
+  }
+
   
   function openSellWindow(){
     ui.shopList.innerHTML = `
@@ -4215,6 +4388,12 @@ maps.push(
   }
 
   async function doLogin(username, password){
+    if (netConnected){
+      authMsg.textContent = 'Conectando...';
+      sendNet({ type: 'login', username, password });
+      return;
+    }
+    // Fallback to local (offline) auth if no server
     const userObj = accounts.users[username];
     if (!userObj){ authMsg.textContent = 'No existe ese usuario'; return; }
     const hp = await hashPassword(password);
@@ -4223,6 +4402,11 @@ maps.push(
     goToSelect();
   }
   async function doSignup(username, password){
+    if (netConnected){
+      signupMsg.textContent = 'Creando cuenta...';
+      sendNet({ type: 'signup', username, password });
+      return;
+    }
     if (!username || !password){ signupMsg.textContent = 'Completa ambos campos'; return; }
     if (accounts.users[username]){ signupMsg.textContent = 'Usuario en uso'; return; }
     const hp = await hashPassword(password);
@@ -4242,6 +4426,11 @@ maps.push(
   // Char select grid
   function buildSelect(){
     const s = sessionUser(); if (!s){ goToLogin(); return; }
+    // If connected to server and we have chars from server, use network version
+    if (netConnected && accounts.users[s.user] && Array.isArray(accounts.users[s.user].chars)){
+      buildSelectFromNet(s.user, accounts.users[s.user].chars);
+      return;
+    }
     const user = s.data; user.chars = user.chars||[];
     const slots = 3;
     const html = [];
@@ -4411,6 +4600,14 @@ maps.push(
   btnCreateChar.addEventListener('click', ()=>{
     let nm = (charName.value||'Beginner').trim();
     nm = limitGraphemes(nm, 32); // grapheme-safe, allows acentos, ñ, emojis
+    // If online, request server to create character
+    if (netConnected){
+      const s = sessionUser(); if (!s){ goToLogin(); return; }
+      const appearance = { hair: hairColor.value, outfit: outfitColor.value, skin: skinTone.value, eye: eyeColor.value, style: hairStyle.value, gender: (document.getElementById('gender')?.value || 'male') };
+      document.getElementById('createMsg').textContent = 'Creando personaje...';
+      sendNet({ type: 'createChar', slot: pendingSlot, name: nm, appearance });
+      return;
+    }
     const s = sessionUser(); if (!s){ goToLogin(); return; }
     const user = s.data; user.chars = user.chars||[];
     const starter = starterWeapon();
@@ -4435,7 +4632,14 @@ maps.push(
 
   function deleteCharacter(idx){ if (!confirm('¿Borrar este personaje?')) return; const s = sessionUser(); if (!s) return; s.data.chars[idx] = null; saveAccounts(); buildSelect(); }
 
-  function enterCharacter(idx){ const s = sessionUser(); if (!s) return; const ch = s.data.chars[idx]; if (!ch) return; setSession(s.name, idx); startGameFromCharacter(ch); showHUD(true); showScene(); }
+  // Online-aware enterCharacter: if connected, ask server to selectChar
+  function enterCharacter(idx){
+    if (netConnected){
+      enterCharacterOnline(idx);
+      return;
+    }
+    const s = sessionUser(); if (!s) return; const ch = s.data.chars[idx]; if (!ch) return; setSession(s.name, idx); startGameFromCharacter(ch); showHUD(true); showScene();
+  }
 
   function startGameFromCharacter(ch){
     initAudio();
@@ -5479,6 +5683,24 @@ maps.push(
     }
 
     drawPlayer();
+
+    // Draw other online players (simple placeholders)
+    try {
+      for (const id in netPlayers){
+        if (!Object.prototype.hasOwnProperty.call(netPlayers, id)) continue;
+        if (String(id) === String(myNetId)) continue;
+        const p = netPlayers[id];
+        if (!p) continue;
+        if (p.map != null && p.map !== currentMap) continue;
+        const fake = { x: p.x, y: p.y, w: player.w, h: player.h };
+        const s = toScreen(fake);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(s.x, s.y, player.w, player.h);
+        ctx.fillStyle = '#e5e7eb';
+        ctx.font = '10px monospace';
+        ctx.fillText(p.name || ('P'+id), s.x, s.y - 4);
+      }
+    } catch(e){ /* ignore drawing errors */ }
 
     // effects
     for (let i=effects.length-1;i>=0;i--){
@@ -6676,6 +6898,8 @@ maps.push(
 
   function initAndDecorate(){ initMap(currentMap); populateTopGrass(); }
 
+  // Try to connect to the online server (non-blocking)
+  try { connectToServer(); } catch(e) { console.warn('connectToServer error', e); }
   start();
 
   // Stats/Shop key close with ESC handled in input
