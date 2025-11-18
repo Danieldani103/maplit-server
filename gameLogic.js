@@ -74,6 +74,7 @@ async function handleLogin(ws, data) {
 
 // CREAR PERSONAJE
 function handleCreateChar(ws, data) {
+  console.log('handleCreateChar called, session=', ws.session ? ws.session.username : null, 'data=', data);
   if (!ws.session || !ws.session.username) {
     ws.send(JSON.stringify({ type: 'error', message: 'No autenticado' }));
     return;

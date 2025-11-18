@@ -1,0 +1,120 @@
+{
+  "users": {
+    "testbot": {
+      "pass": "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+      "chars": [
+        {
+          "slot": 0,
+          "name": "BotOne",
+          "job": "Beginner",
+          "appearance": {
+            "hair": "#111111",
+            "outfit": "#222222",
+            "skin": "#f1d2b6",
+            "eye": "#000000",
+            "style": "Clásico",
+            "gender": "male"
+          },
+          "level": 1,
+          "xp": 0,
+          "expTo": 25,
+          "mesos": 0,
+          "baseAtk": 6,
+          "atk": 6,
+          "map": 0,
+          "pos": {
+            "x": 512,
+            "y": 0
+          },
+          "tutorialDone": false,
+          "discoveredMaps": {
+            "0": true
+          },
+          "inventory": {
+            "use": [
+              {
+                "type": "use",
+                "key": "hpot",
+                "name": "Poción de HP",
+                "amount": 1,
+                "color": "#ff8fa3"
+              },
+              {
+                "type": "use",
+                "key": "mpot",
+                "name": "Poción de MP",
+                "amount": 1,
+                "color": "#8fafff"
+              }
+            ],
+            "equip": [],
+            "etc": [],
+            "setup": []
+          },
+          "equipment": {
+            "weapon": {
+              "slot": "weapon",
+              "name": "Training Sword",
+              "atk": 3,
+              "lvl": 1,
+              "color": "#ffd1a1",
+              "type": "equip",
+              "rarity": "Common"
+            },
+            "hat": null,
+            "armor": null
+          },
+          "jobPrompted": false,
+          "secondJobPrompted": false,
+          "quests": {},
+          "cosmetics": {
+            "hat": null,
+            "cape": null,
+            "weaponSkin": null,
+            "overall": null
+          },
+          "cashPoints": 0,
+          "house": {
+            "owned": false,
+            "width": 10,
+            "height": 10,
+            "expansions": 0,
+            "layout": {},
+            "chest": []
+          },
+          "stats": {
+            "STR": 4,
+            "DEX": 4,
+            "INT": 4,
+            "LUK": 4,
+            "AP": 0
+          },
+          "skills": {
+            "beginnerStone": 1
+          },
+          "skillPoints": 0,
+          "hotbar": [
+            {
+              "type": "item",
+              "key": "hpot"
+            },
+            {
+              "type": "item",
+              "key": "mpot"
+            },
+            {
+              "type": "skill",
+              "key": "beginnerStone"
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "lastCharacter": 0
+    }
+  }
+}

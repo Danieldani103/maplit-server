@@ -736,11 +736,14 @@
     if (data.type === 'createCharOk'){
       const s = sessionUser();
       if (s){
-        const user = accounts.users[s.user];
+        const user = accounts.users[s.name] || { chars: [] };
         user.chars = user.chars || [];
         user.chars[data.slot] = data.char;
-        buildSelectFromNet(s.user, user.chars);
+        accounts.users[s.name] = user;
+        buildSelectFromNet(s.name, user.chars);
       }
+      const createMsgEl = document.getElementById('createMsg');
+      if (createMsgEl) createMsgEl.textContent = '';
       return;
     }
     if (data.type === 'createCharError'){
@@ -4605,6 +4608,7 @@ maps.push(
       const s = sessionUser(); if (!s){ goToLogin(); return; }
       const appearance = { hair: hairColor.value, outfit: outfitColor.value, skin: skinTone.value, eye: eyeColor.value, style: hairStyle.value, gender: (document.getElementById('gender')?.value || 'male') };
       document.getElementById('createMsg').textContent = 'Creando personaje...';
+      console.log('sendNet createChar', { slot: pendingSlot, name: nm, appearance });
       sendNet({ type: 'createChar', slot: pendingSlot, name: nm, appearance });
       return;
     }
